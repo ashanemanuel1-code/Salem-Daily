@@ -91,3 +91,38 @@ html[data-theme=light] .sheet{background:color-mix(in srgb,var(--gold) 8%,#fffdf
 .skel{background:linear-gradient(90deg,rgba(255,255,255,.06) 25%,rgba(255,255,255,.15) 37%,rgba(255,255,255,.06) 63%);background-size:400% 100%;animation:skel 1.4s ease infinite}
 html[data-theme=light] .skel{background:linear-gradient(90deg,rgba(0,0,0,.06) 25%,rgba(0,0,0,.13) 37%,rgba(0,0,0,.06) 63%);background-size:400% 100%}
 @keyframes skel{0%{background-position:100% 50%}100%{background-position:0 50%}}
+/* ---------- Christmas theme (html[data-xmas=on]) ---------- */
+html[data-xmas=on] body{background:radial-gradient(ellipse at 12% -5%,rgba(185,28,28,.30) 0,transparent 45%),radial-gradient(ellipse at 90% -5%,rgba(21,128,61,.20) 0,transparent 40%),radial-gradient(circle at top,var(--glow) 0,var(--bg) 55%)}
+html[data-xmas=on][data-theme=light] body{background:radial-gradient(ellipse at 12% -5%,rgba(220,38,38,.14) 0,transparent 45%),radial-gradient(ellipse at 90% -5%,rgba(22,163,74,.12) 0,transparent 40%),#fbf7ee}
+html[data-xmas=on] .sd-card{box-shadow:inset 0 2px 0 rgba(220,38,38,.55),0 0 18px rgba(var(--gold-rgb),.1)}
+html[data-xmas=on] .tab.active{background:linear-gradient(135deg,#dc2626,#b91c1c 55%,var(--gold))!important;color:#fff!important}
+html[data-xmas=on] .sd-chip.on{background:linear-gradient(135deg,#dc2626,#b91c1c 60%,var(--gold));color:#fff}
+@media (max-width:640px){html[data-xmas=on] header nav{border-color:rgba(220,38,38,.45)!important}}
+html[data-xmas=on] .verse-card::before{color:rgba(220,38,38,.28)}
+.xm-hat{position:absolute;width:30px;height:26px;top:-15px;left:-9px;transform:rotate(-18deg);filter:drop-shadow(0 2px 2px rgba(0,0,0,.4));animation:hatdrop 1s cubic-bezier(.3,1.5,.5,1) .4s both;pointer-events:none}
+@keyframes hatdrop{from{opacity:0;transform:translateY(-34px) rotate(-70deg)}to{opacity:1;transform:rotate(-18deg)}}
+.xm-lights{display:block;width:100%;height:20px;margin-top:-.5rem!important}
+.xm-card{display:flex;gap:.9rem;align-items:center;cursor:pointer;background:linear-gradient(135deg,rgba(185,28,28,.24),rgba(var(--gold-rgb),.08) 50%,rgba(21,128,61,.2))!important}
+html[data-theme=light] .xm-card{background:linear-gradient(135deg,#fde8e8,#fffaf0 50%,#e6f6ea)!important}
+.xm-tree{width:112px;height:130px;flex:none;overflow:visible}
+.xm-tier{transform-box:fill-box;transform-origin:50% 100%;animation:tierin .55s cubic-bezier(.3,1.5,.5,1) both}
+@keyframes tierin{from{transform:scale(0);opacity:0}to{transform:none;opacity:1}}
+.xm-garland{fill:none;stroke:#fbbf24;stroke-width:1.6;stroke-linecap:round;stroke-dasharray:200;stroke-dashoffset:0;opacity:.85;animation:garland 1s ease .75s both}
+@keyframes garland{from{stroke-dashoffset:200}to{stroke-dashoffset:0}}
+.xm-bulb{animation:bulbon .35s ease var(--d) both,twinkle var(--t) ease-in-out calc(var(--d) + .4s) infinite}
+@keyframes bulbon{from{opacity:.08}to{opacity:1}}
+@keyframes twinkle{50%{opacity:.45}}
+.xm-star{transform-box:fill-box;transform-origin:center;animation:starin .7s cubic-bezier(.3,1.6,.5,1) 2.6s both,stargl 2.8s ease-in-out 3.3s infinite}
+@keyframes starin{from{transform:scale(0) rotate(-180deg);opacity:0}to{transform:none;opacity:1}}
+@keyframes stargl{50%{transform:scale(1.15);filter:drop-shadow(0 0 6px #fde047)}}
+.xm-greet{font-size:.75rem;letter-spacing:.08em;text-transform:uppercase;font-weight:700;color:#f87171;animation:fade .6s ease .9s both}
+html[data-theme=light] .xm-greet{color:#b91c1c}
+.xm-verse{font-family:Georgia,'Times New Roman',serif;font-size:1.02rem;line-height:1.5;margin:.4rem 0;animation:fade 1s ease 1.8s both}
+.xm-ref{color:var(--gold);font-size:.9rem;animation:fade 1s ease 2.3s both}
+html[data-theme=light] .xm-ref{color:color-mix(in srgb,var(--gold) 62%,#000)}
+.xm-snow{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:5}
+.xm-snow i{position:absolute;top:-20px;color:#fff;font-style:normal;animation-name:snowfall,sway;animation-timing-function:linear,ease-in-out;animation-iteration-count:infinite,infinite;animation-direction:normal,alternate}
+html[data-theme=light] .xm-snow i{color:#a8b8cc}
+@keyframes snowfall{to{top:105vh}}
+@keyframes sway{from{transform:translateX(-14px)}to{transform:translateX(14px)}}
+@media (max-width:400px){.xm-tree{width:92px;height:108px}.xm-verse{font-size:.95rem}}

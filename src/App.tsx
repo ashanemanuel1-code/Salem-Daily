@@ -385,6 +385,7 @@ function SettingsPage({ name, setName, settings, setSettings, opts, restore, the
     <div className="sd-card space-y-3"><h3 className="sd-gold font-semibold">Appearance</h3>
       <div className="flex gap-2">{[['dark', '🌙 Dark'], ['light', '☀️ Light'], ['auto', '🌓 Auto']].map(([m, l]) => <button key={m} className={chip(settings.mode === m)} onClick={() => up({ mode: m })}>{l}</button>)}</div>
       <div className="flex gap-3 items-center"><span className="text-sm">Accent</span>{['#d4a017', '#38bdf8', '#fb7185', '#4ade80', '#a78bfa'].map(c => <button key={c} aria-label={c} className="w-7 h-7 rounded-full" style={{ background: c, boxShadow: settings.accent === c ? '0 0 0 3px var(--ink)' : 'none' }} onClick={() => up({ accent: c })} />)}</div>
+      {isXmasSeason() && <label className={row}>🎄 Christmas theme<input type="checkbox" checked={settings.xmas !== false} onChange={e => up({ xmas: e.target.checked })} /></label>}
       <label className={row}>Animations<input type="checkbox" checked={settings.motion} onChange={e => up({ motion: e.target.checked })} /></label>
       <label className={row}>Sound effects<input type="checkbox" checked={sound} onChange={e => { setSound(e.target.checked); if (e.target.checked) chime(false) }} /></label></div>
     <div className="sd-card space-y-3"><h3 className="sd-gold font-semibold">Voice</h3>
@@ -736,16 +737,19 @@ export default function App() {
   useEffect(() => { get<any>('daily-verse.json').then(setVerse).catch(() => {}) }, [])
   useEffect(() => { const q = matchMedia('(prefers-color-scheme: dark)'); const f = () => { const m = settings.mode === 'auto' ? (q.matches ? 'dark' : 'light') : settings.mode; document.documentElement.dataset.theme = m; document.querySelector('meta[name=theme-color]')?.setAttribute('content', m === 'dark' ? '#0b0b0f' : '#fbf7ee') }; f(); q.addEventListener('change', f); return () => q.removeEventListener('change', f) }, [settings.mode])
   useEffect(() => { document.documentElement.dataset.motion = settings.motion ? 'on' : 'off' }, [settings.motion])
+  const xmas = isXmasSeason() && settings.xmas !== false
+  useEffect(() => { document.documentElement.dataset.xmas = xmas ? 'on' : 'off' }, [xmas])
   useEffect(() => { applyAccent(saved.accent || theme.gold || '#d4a017') }, [saved.accent, theme.gold])
   if (!name) return <Welcome onDone={setName} />
   const tab = route.split('/')[0]
   const restore = async (f: File) => { try { const j = JSON.parse(await f.text()); Object.entries(j).forEach(([k, v]) => localStorage.setItem(k, v as string)); location.reload() } catch { alert('Invalid backup') } }
   return <div className="min-h-screen"><div className="max-w-2xl mx-auto p-4 space-y-4"><SelReader rate={ttsRate} /><Reminder settings={settings} remind={remind} />{!tour && <Tour onDone={() => setTour(true)} />}{fbOK && tour && (!cm.decided || cmOpen) && <Consent cm={cm} name={name} onSave={(v: any) => { setCm(v); setCmOpen(false) }} onClose={() => { if (!cm.decided) setCm({ ...cm, decided: true }); setCmOpen(false) }} />}{stale && <div className="sd-card flex items-center justify-between gap-2"><span className="text-sm">✨ A new version is ready</span><button className="sd-btn" onClick={repair}>Update now</button></div>}
-    <header className="flex justify-between items-center"><h1 className="text-xl font-bold sd-gold flex items-center gap-2"><img src={B + 'icons/icon.png'} alt="" className="w-9 h-9 rounded-xl glow" />{theme.appName || 'Salem Daily'}</h1>
+    <header className="flex justify-between items-center"><h1 className="text-xl font-bold sd-gold flex items-center gap-2"><span className="relative inline-block"><img src={B + 'icons/icon.png'} alt="" className="w-9 h-9 rounded-xl glow" />{xmas && <SantaHat />}</span>{theme.appName || 'Salem Daily'}</h1>
       <nav className="flex flex-wrap justify-end gap-x-3 text-sm">{[['', 'Home'], ['bible', 'Bible'], ['books', 'Books'], ['plans', 'Plans'], ['ask', 'Ask'], ['settings', 'Settings']].map(([r, l]) => <a key={r} href={'#/' + r} className={'tab' + (tab === r ? ' active' : '')}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[r]} /></svg><span>{l}</span></a>)}</nav></header>
+    {xmas && <XmasLights />}{xmas && settings.motion && <Snow />}
     {tab === 'plans' && opts.length > 1 && <BiblePicker opts={opts} settings={settings} setSettings={setSettings} block />}
     <div key={tab} className="rise space-y-4">
-    {tab === '' && <div className="space-y-3">{heroSrc && <div className="overflow-hidden rounded-2xl"><img key={heroSrc} src={B + heroSrc} alt="" className="w-full max-h-64 object-cover kenburns rise" onError={e => (e.currentTarget.style.display = 'none')} /></div>}<h2 className="text-lg rise">Hello, {name}</h2>{theme.tagline && <p className="text-sm opacity-70">{theme.tagline}</p>}<VerseOfDay settings={settings} />{Date.now() - (ls<number>('lastBackup', 0) || ls<number>('firstUse', Date.now())) > 30 * 864e5 && <a href="#/settings" className="sd-card block text-sm rise">💾 It has been a while. Back up your notes and progress in Settings.</a>}<div className="grid grid-cols-2 gap-3">{[['ask', '🔎', 'Ask & search'], ['bible', '📖', 'Read the Bible'], ['plans', '📅', 'My plans'], ['books', '📚', 'Books'], ['games', '🎮', 'Word game'], ['saved', '🔖', 'Saved verses']].map(([r, e, l]) => <a key={r} href={'#/' + r} className="sd-card text-center rise"><div className="text-2xl">{e}</div><div className="text-sm">{l}</div></a>)}</div></div>}
+    {tab === '' && <div className="space-y-3">{heroSrc && <div className="overflow-hidden rounded-2xl"><img key={heroSrc} src={B + heroSrc} alt="" className="w-full max-h-64 object-cover kenburns rise" onError={e => (e.currentTarget.style.display = 'none')} /></div>}<h2 className="text-lg rise">Hello, {name}</h2>{theme.tagline && <p className="text-sm opacity-70">{theme.tagline}</p>}{xmas && <XmasCard />}<VerseOfDay settings={settings} />{Date.now() - (ls<number>('lastBackup', 0) || ls<number>('firstUse', Date.now())) > 30 * 864e5 && <a href="#/settings" className="sd-card block text-sm rise">💾 It has been a while. Back up your notes and progress in Settings.</a>}<div className="grid grid-cols-2 gap-3">{[['ask', '🔎', 'Ask & search'], ['bible', '📖', 'Read the Bible'], ['plans', '📅', 'My plans'], ['books', '📚', 'Books'], ['games', '🎮', 'Word game'], ['saved', '🔖', 'Saved verses']].map(([r, e, l]) => <a key={r} href={'#/' + r} className="sd-card text-center rise"><div className="text-2xl">{e}</div><div className="text-sm">{l}</div></a>)}</div></div>}
     {tab === 'bible' && <Bible settings={settings} setSettings={setSettings} opts={opts} />}
     {(tab === 'books' || tab === 'devotions') && <Books settings={settings} />}
     {tab === 'plans' && <Plans settings={settings} />}
@@ -762,4 +766,73 @@ function Welcome({ onDone }: { onDone: (n: string) => void }) {
   const [n, setN] = useState('')
   return <div className="min-h-screen grid place-items-center p-6"><div className="max-w-sm w-full space-y-3 text-center"><img src={B + 'icons/icon.png'} alt="" className="w-28 h-28 mx-auto rounded-3xl glow" /><h1 className="text-3xl font-bold sd-gold">Salem Daily</h1><p>What should we call you? Your name stays on this device.</p>
     <input className="border rounded px-3 py-2 w-full" value={n} onChange={e => setN(e.target.value)} placeholder="Your name" /><button className={btn} disabled={!n.trim()} onClick={() => onDone(n.trim())}>Continue</button></div></div>
+}
+
+/* ---------- Christmas season (1 Dec – 6 Jan) ---------- */
+const isXmasSeason = (d = new Date()) => d.getMonth() === 11 || (d.getMonth() === 0 && d.getDate() <= 6)
+const XMAS_VERSES: [string, string][] = [
+  ['Don’t be afraid, for behold, I bring you good news of great joy which will be to all the people. For there is born to you today, in David’s city, a Savior, who is Christ the Lord.', 'Luke 2:10–11'],
+  ['For a child is born to us. A son is given to us. His name will be called Wonderful, Counselor, Mighty God, Everlasting Father, Prince of Peace.', 'Isaiah 9:6'],
+  ['They shall call his name Immanuel, which is, being interpreted, God with us.', 'Matthew 1:23'],
+  ['Glory to God in the highest, on earth peace, good will toward men.', 'Luke 2:14'],
+  ['The Word became flesh, and lived among us. We saw his glory, full of grace and truth.', 'John 1:14'],
+  ['For God so loved the world, that he gave his one and only Son, that whoever believes in him should not perish, but have eternal life.', 'John 3:16'],
+  ['When they saw the star, they rejoiced with exceedingly great joy.', 'Matthew 2:10'],
+  ['The people who walked in darkness have seen a great light.', 'Isaiah 9:2'],
+]
+const xmasGreeting = () => {
+  const d = new Date(); if (d.getMonth() === 0) return '🎆 Happy New Year · Emmanuel, God with us'
+  const left = 25 - d.getDate()
+  return left > 1 ? `🎁 ${left} days to Christmas` : left === 1 ? '✨ Christmas Eve · tomorrow is Christmas!' : left === 0 ? '🎄 Merry Christmas!' : '🎄 Merry Christmas season'
+}
+const BULBS: [number, number][] = [[54, 44], [68, 50], [46, 60], [74, 66], [40, 74], [60, 72], [84, 78], [34, 92], [52, 90], [70, 96], [88, 100], [28, 106], [46, 108], [64, 110], [82, 112], [96, 106]]
+const BULB_COL = ['#ef4444', '#facc15', '#f8fafc', '#60a5fa', '#f472b6']
+
+function XmasTree() {
+  return <svg viewBox="0 0 120 140" className="xm-tree" aria-hidden="true">
+    <defs><linearGradient id="xmg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#22c55e" /><stop offset="1" stopColor="#14532d" /></linearGradient></defs>
+    <ellipse cx="60" cy="128" rx="40" ry="5" fill="rgba(255,255,255,.12)" />
+    <rect x="53" y="114" width="14" height="14" rx="2" fill="#78350f" className="xm-tier" style={{ animationDelay: '0s' }} />
+    <path d="M60 62 L104 116 L16 116 Z" fill="url(#xmg)" className="xm-tier" style={{ animationDelay: '.1s' }} />
+    <path d="M60 40 L94 86 L26 86 Z" fill="url(#xmg)" className="xm-tier" style={{ animationDelay: '.25s' }} />
+    <path d="M60 20 L84 58 L36 58 Z" fill="url(#xmg)" className="xm-tier" style={{ animationDelay: '.4s' }} />
+    <path d="M44 52 Q62 60 78 50 M34 78 Q60 90 88 76 M24 106 Q58 120 98 104" className="xm-garland" />
+    {BULBS.map(([x, y], i) => { const c = BULB_COL[i % BULB_COL.length]; const d = 1.1 + i * 0.09
+      return <g key={i} className="xm-bulb" style={{ ['--d' as any]: d + 's', ['--t' as any]: (1.6 + (i % 4) * 0.45) + 's' }}><circle cx={x} cy={y} r="5.5" fill={c} opacity=".28" /><circle cx={x} cy={y} r="2.8" fill={c} /></g> })}
+    <g className="xm-star"><path d="M60 4 L63.5 13 L73 13.5 L65.5 19.5 L68 29 L60 23.5 L52 29 L54.5 19.5 L47 13.5 L56.5 13 Z" fill="#fde047" stroke="#f59e0b" strokeWidth="1" /></g>
+  </svg>
+}
+
+function XmasCard() {
+  const [k, setK] = useState(0)
+  const [text, ref] = XMAS_VERSES[(new Date().getDate() - 1) % XMAS_VERSES.length]
+  return <div key={k} className="sd-card xm-card rise" role="button" title="Tap to light the tree again" onClick={() => setK(x => x + 1)}>
+    <XmasTree />
+    <div className="min-w-0 flex-1">
+      <div className="xm-greet">{xmasGreeting()}</div>
+      <p className="xm-verse">“{text}”</p>
+      <b className="xm-ref">{ref}</b>
+    </div>
+  </div>
+}
+
+function SantaHat() {
+  return <svg viewBox="0 0 40 34" className="xm-hat" aria-hidden="true">
+    <path d="M6 24 C10 10 20 2 30 5 C36 7 38 14 36 20 C33 16 29 14 26 15 C22 17 22 22 22 24 Z" fill="#dc2626" />
+    <path d="M30 5 C34 7 37 12 36 20" stroke="#991b1b" strokeWidth="1.5" fill="none" />
+    <rect x="3" y="22" width="24" height="7" rx="3.5" fill="#f8fafc" />
+    <circle cx="36" cy="22" r="4" fill="#f8fafc" />
+  </svg>
+}
+
+function XmasLights() {
+  return <svg viewBox="0 0 300 20" preserveAspectRatio="none" className="xm-lights" aria-hidden="true">
+    <path d="M0 4 Q25 12 50 4 T100 4 T150 4 T200 4 T250 4 T300 4" stroke="rgba(var(--gold-rgb),.55)" strokeWidth="1" fill="none" />
+    {Array.from({ length: 12 }, (_, i) => { const x = 12.5 + i * 25; const c = BULB_COL[i % 4]
+      return <g key={i} className="xm-bulb" style={{ ['--d' as any]: (0.3 + i * 0.08) + 's', ['--t' as any]: (1.8 + (i % 3) * 0.5) + 's' }}><ellipse cx={x} cy={i % 2 ? 9 : 11} rx="5" ry="6" fill={c} opacity=".25" /><ellipse cx={x} cy={i % 2 ? 9 : 11} rx="2.2" ry="3.2" fill={c} /></g> })}
+  </svg>
+}
+
+function Snow() {
+  return createPortal(<div className="xm-snow" aria-hidden="true">{Array.from({ length: 22 }, (_, i) => <i key={i} style={{ left: `${(i * 47) % 100}%`, fontSize: `${8 + (i * 7) % 10}px`, animationDuration: `${10 + (i * 13) % 9}s, ${3 + (i % 4)}s`, animationDelay: `${-((i * 1.7) % 12)}s, ${-(i % 3)}s`, opacity: 0.35 + ((i * 3) % 5) / 10 }}>{i % 3 ? '•' : '❄'}</i>)}</div>, document.body)
 }
