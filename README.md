@@ -15,8 +15,9 @@ Bible file shape: `{"meta":{"id","name","language","license"},"books":[{"name","
 To add a translation: put the file in `public/data/bibles/` and add an entry to `bibles/index.json`.
 Only add NIV/NKJV/Sinhala/Tamil texts you have the legal right to distribute.
 
-## Admin (no backend)
-Open `#/admin` in the URL (not linked in navigation). It is a local editing tool, NOT secure authentication. Edit, then **Export** the JSON files and upload them to `public/data/` via GitHub's "Add file → Upload files". Pushing to `main` redeploys automatically. No tokens are ever used in the browser.
+## Admin app
+Content is managed in the separate admin app at `admin.html` (Supabase login). Published content is stored in the Supabase Storage bucket `media`, and `data/_files.json` there lists what is published. The reader loads published files from Supabase and falls back to `public/data/` for anything not published there.
+One-time setup: see **ADMIN-SETUP.md** and `supabase-setup.sql`. Connection details live in `public/data/supabase.json` (URL + anon key, which are public).
 
 ## Offline
 The service worker caches the app shell and any data files you have opened. Translations are available offline only after being viewed once.

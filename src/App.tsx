@@ -1,7 +1,24 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 const B = import.meta.env.BASE_URL
-const get = async <T,>(p: string): Promise<T> => { const r = await fetch(B + 'data/' + p); if (!r.ok) throw new Error(p); return r.json() }
+/* Content published from the admin app lives in Supabase Storage (bucket "media"). data/_files.json lists every
+   published data file with its version, so the app only asks Supabase for files that exist there and falls back
+   to the files shipped with the app (public/data) for everything else. */
+export type SBCfg = { url: string; anonKey: string }
+export const mediaUrl = (c: SBCfg, path: string) => c.url.replace(/\/$/, '') + '/storage/v1/object/public/media/' + path
+let SBI: Promise<{ cfg: SBCfg; files: Record<string, number> } | null> | null = null
+export const sbInfo = () => SBI ||= (async () => {
+  let cfg: SBCfg | null = null
+  try { cfg = await (await fetch(B + 'data/supabase.json', { cache: 'no-cache' })).json() } catch { /* offline */ }
+  if (!cfg?.url || !cfg?.anonKey) return null
+  let files: Record<string, number> = {}
+  try { const r = await fetch(mediaUrl(cfg, 'data/_files.json') + '?t=' + Date.now(), { cache: 'no-store' }); if (r.ok) { files = await r.json(); localStorage.setItem('sd:sbFiles', JSON.stringify(files)) } } catch { try { files = JSON.parse(localStorage.getItem('sd:sbFiles') || '{}') } catch { /* ignore */ } }
+  return { cfg, files } })()
+const get = async <T,>(p: string): Promise<T> => {
+  const s = await sbInfo(); const v = s?.files[p]
+  if (s && v) { try { const r = await fetch(mediaUrl(s.cfg, 'data/' + p) + '?v=' + v); if (r.ok) return r.json() } catch { /* fall back */ } }
+  const r = await fetch(B + 'data/' + p); if (!r.ok) throw new Error(p); return r.json() }
+const src = (u: string) => /^(https?:|data:|blob:)/.test(u) ? u : B + u
 const bibleCache = new Map<string, Promise<Bible>>()
 const loadBible = (path: string) => { let p = bibleCache.get(path); if (!p) { p = get<Bible>('bibles/' + path); p.catch(() => bibleCache.delete(path)); bibleCache.set(path, p) } return p }
 const arr = (f: any) => (j: unknown) => f(Array.isArray(j) ? j : [])
@@ -11,10 +28,10 @@ const save = (name: string, data: unknown) => { const a = document.createElement
 
 type Devotion = { id: string; title: string; body: string; categories: string[]; published: boolean; date: string }
 type Cat = { id: string; name: string }
-type Bible = { meta: { id: string; name: string; language: string; license?: string }; books: { name: string; chapters: string[][] }[] }
-type PRead = { book: string; from: number; to: number; vFrom?: number; vTo?: number }
-type PDay = PRead & { title?: string; body?: string; more?: PRead[] }
-type Plan = { id: string; title: string; category?: string; description?: string; days: PDay[] }
+export type Bible = { meta: { id: string; name: string; language: string; license?: string }; books: { name: string; chapters: string[][] }[] }
+export type PRead = { book: string; from: number; to: number; vFrom?: number; vTo?: number }
+export type PDay = PRead & { title?: string; body?: string; more?: PRead[] }
+export type Plan = { id: string; title: string; category?: string; description?: string; days: PDay[] }
 type Entry = { id: string; name: string; language: string; path: string }
 
 export const validateBible = (j: any): string | null => {
@@ -63,7 +80,7 @@ const speak = (texts: string[], language: string, rate: number, onIdx?: (i: numb
   const cand = speechSynthesis.getVoices().filter(v => v.lang.replace('_', '-').toLowerCase().startsWith(lang.slice(0, 2))); const pn = pickName(cand.map(v => v.name), gd); const voice = cand.find(v => v.name === pn) || cand[0]
   texts.forEach((t, i) => { const u = new SpeechSynthesisUtterance(t); u.lang = lang; u.rate = rate; if (voice) u.voice = voice; u.onstart = () => { if (my === tk) onIdx?.(i) }; u.onerror = e => { if (my === tk && e.error !== 'interrupted' && e.error !== 'canceled') onFail?.(e.error) }; if (i === texts.length - 1) u.onend = () => { if (my === tk) onDone?.() }; speechSynthesis.speak(u) })
 }
-const BOOK_LIST = Object.values(NAMES)
+export const BOOK_LIST = Object.values(NAMES)
 let BN: Record<string, string[]> | null = null; let bnP: Promise<void> | null = null
 const bnLoad = () => bnP || (bnP = get<Record<string, string[]>>('booknames.json').then(j => { BN = j && typeof j === 'object' ? j : {} }).catch(() => { BN = {} }))
 const useBN = () => { const [, f] = useState(0); useEffect(() => { bnLoad().then(() => f(x => x + 1)) }, []) }
@@ -72,7 +89,7 @@ const bn = (name: string, language?: string) => { const k = langKey(language); c
 const refL = (h: { book: string; ref: string }, language?: string) => bn(h.book, language) + h.ref.slice(h.book.length)
 const L10N: Record<string, Record<string, string>> = { ta: { ch: 'அதிகாரம்', ot: 'பழைய ஏற்பாடு', nt: 'புதிய ஏற்பாடு', pick: 'புத்தகத்தை தேர்வு' }, si: { ch: 'පරිච්ඡේදය', ot: 'පැරණි ගිවිසුම', nt: 'නව ගිවිසුම', pick: 'පොත තෝරන්න' } }
 const t10 = (language: string | undefined, k: string, en: string) => L10N[langKey(language)]?.[k] || en
-const parseUsfx = (xml: string): { books: Bible['books'] } | string => {
+export const parseUsfx = (xml: string): { books: Bible['books'] } | string => {
   const doc = new DOMParser().parseFromString(xml, 'text/xml'); if (doc.querySelector('parsererror')) return 'This is not valid XML'
   const out: Bible['books'] = []
   doc.querySelectorAll('book').forEach(be => {
@@ -238,36 +255,8 @@ function Plans({ settings }: { settings: any }) {
     <div className="flex gap-2 pt-2"><button className="sd-chip" onClick={restart}>↺ Restart</button><button className="sd-chip" onClick={removePlan}>Remove from My plans</button></div></div>
 }
 
-function PlanAdmin() {
-  const [plans, setPlans] = useLS<Plan[] | null>('draftPlans', null); const [title, setTitle] = useState('Matthew in 30 days'); const [book, setBook] = useState('Matthew'); const [ch, setCh] = useState(28); const [days, setDays] = useState(30); const [m, setM] = useState(''); const [openId, setOpenId] = useState('')
-  useEffect(() => { if (!plans) get<Plan[]>('plans/plans.json').then(arr(setPlans)).catch(() => setPlans([])) }, [])
-  if (!plans) return null
-  const upPlan = (id: string, q: Partial<Plan>) => setPlans(plans.map(x => x.id === id ? { ...x, ...q } : x))
-  const upDay = (id: string, i: number, q: Partial<PDay>) => setPlans(plans.map(x => x.id === id ? { ...x, days: x.days.map((d, k) => k === i ? { ...d, ...q } : d) } : x))
-  const upRead = (id: string, i: number, k: number, q: Partial<PRead>) => k === 0 ? upDay(id, i, q) : setPlans(plans.map(x => x.id === id ? { ...x, days: x.days.map((d, j) => j === i ? { ...d, more: (d.more || []).map((m2, n) => n === k - 1 ? { ...m2, ...q } : m2) } : d) } : x))
-  const addRead = (id: string, i: number) => setPlans(plans.map(x => x.id === id ? { ...x, days: x.days.map((d, j) => j === i ? { ...d, more: [...(d.more || []), { book: '', from: 1, to: 1 }] } : d) } : x))
-  const delRead = (id: string, i: number, k: number) => setPlans(plans.map(x => x.id === id ? { ...x, days: x.days.map((d, j) => j === i ? { ...d, more: (d.more || []).filter((_, n) => n !== k - 1) } : d) } : x))
-  const createSeries = () => { if (days < 1) return; const id = 'p' + Date.now(); setPlans([...plans, { id, title, days: Array.from({ length: days }, (_, i) => ({ book: '', from: 1, to: 1, title: 'Day ' + (i + 1), body: '' })) }]); setOpenId(id); setM(`Made a ${days}-day devotional series. Fill in each day below.`) }
-  const create = () => { const n = Math.min(days, ch); if (n < 1) return setM('Days and chapters must be at least 1')
-    const list: PDay[] = Array.from({ length: n }, (_, i) => ({ book, from: Math.floor(i * ch / n) + 1, to: Math.floor((i + 1) * ch / n) }))
-    setPlans([...plans, { id: 'p' + Date.now(), title, days: list }]); setM(days > ch ? `Made ${n} days (one chapter minimum per day, so it was limited from ${days}).` : `Made ${n} days.`) }
-  return <section className="space-y-2"><h2 className="font-bold">Reading plans</h2><datalist id="books">{BOOK_LIST.map(n => <option key={n} value={n} />)}</datalist><datalist id="plancats">{Array.from(new Set(plans.map(x => x.category).filter(Boolean))).map(c => <option key={c} value={c} />)}</datalist>
-    <div className="flex flex-wrap items-center gap-2 text-sm"><input className="border rounded px-2" value={title} onChange={e => setTitle(e.target.value)} /><input list="books" className="border rounded px-2 w-32" placeholder="Book" value={book} onChange={e => setBook(e.target.value)} />
-      <label>Chapters <input type="number" min={1} className="border rounded px-2 w-16 text-black" value={ch} onChange={e => setCh(+e.target.value)} /></label>
-      <label>Days <input type="number" min={1} className="border rounded px-2 w-16 text-black" value={days} onChange={e => setDays(+e.target.value)} /></label></div>
-    <button className={btn} onClick={create}>Create reading plan</button> <button className={btn} onClick={createSeries}>Create devotional series</button>{m && <p className="text-sm">{m}</p>}
-    {plans.map(p => <div key={p.id} className={card + ' text-sm space-y-2'}><div className="flex gap-2"><input className="flex-1 border rounded px-2" value={p.title} onChange={e => upPlan(p.id, { title: e.target.value })} /><input list="plancats" className="border rounded px-2 w-28" placeholder="Category" value={p.category || ''} onChange={e => upPlan(p.id, { category: e.target.value })} /><button onClick={() => setOpenId(openId === p.id ? '' : p.id)}>✎ {p.days.length} days</button><button onClick={() => confirm('Delete plan?') && setPlans(plans.filter(x => x.id !== p.id))}>🗑</button></div>
-      {openId === p.id && <input className="w-full border rounded px-2" placeholder="Short description of this plan" value={p.description || ''} onChange={e => upPlan(p.id, { description: e.target.value })} />}
-      {openId === p.id && p.days.map((d, i) => <div key={i} className="space-y-1 border-t pt-2"><b>Day {i + 1}</b>
-        <input className="w-full border rounded px-2" placeholder="Devotion title" value={d.title || ''} onChange={e => upDay(p.id, i, { title: e.target.value })} />
-        <textarea className="w-full border rounded px-2" rows={3} placeholder="Devotion text (leave empty for reading only)" value={d.body || ''} onChange={e => upDay(p.id, i, { body: e.target.value })} />
-        {[d as PRead, ...(d.more || [])].map((x, k) => <div key={k} className="flex flex-wrap items-center gap-1"><input list="books" style={x.book && !BOOK_LIST.includes(x.book) ? { outline: '2px solid #f87171' } : undefined} className="border rounded px-2 w-32" placeholder="Book (type a letter)" value={x.book} onChange={e => upRead(p.id, i, k, { book: e.target.value })} />ch <input type="number" min={1} className="border rounded px-1 w-14" value={x.from} onChange={e => upRead(p.id, i, k, { from: +e.target.value, to: Math.max(+e.target.value, x.to) })} />–<input type="number" min={1} className="border rounded px-1 w-14" value={x.to} onChange={e => upRead(p.id, i, k, { to: +e.target.value })} /> verses <input type="number" min={1} className="border rounded px-1 w-14" placeholder="from" value={x.vFrom || ''} onChange={e => upRead(p.id, i, k, { vFrom: +e.target.value || undefined })} />–<input type="number" min={1} className="border rounded px-1 w-14" placeholder="to" value={x.vTo || ''} onChange={e => upRead(p.id, i, k, { vTo: +e.target.value || undefined })} />{k > 0 && <button onClick={() => delRead(p.id, i, k)}>✕</button>}</div>)}
-        <button className="underline" onClick={() => addRead(p.id, i)}>+ Add another reading</button></div>)}</div>)}
-    <button className={btn} onClick={() => save('plans.json', plans)}>Export plans.json</button></section>
-}
-
-type BookMeta = { id: string; title: string; author?: string; category?: string; description?: string; file?: string; license?: string; language?: string }
-type BookData = { chapters: { title: string; paras: string[] }[] }
+export type BookMeta = { id: string; title: string; author?: string; category?: string; description?: string; file?: string; pdf?: string; cover?: string; license?: string; language?: string }
+export type BookData = { chapters: { title: string; paras: string[] }[] }
 
 function Books({ settings }: any) {
   const [list, setList] = useState<BookMeta[]>([]); const [q, setQ] = useState(''); const [cat, setCat] = useState('All'); const [sel, setSel] = useState(''); const [data, setData] = useState<BookData | null>(null); const [ch, setCh] = useState<number | null>(null)
@@ -283,16 +272,16 @@ function Books({ settings }: any) {
       {list.length > 3 && <input className="w-full rounded-lg px-3 py-2" placeholder="Search books…" value={q} onChange={e => setQ(e.target.value)} />}
       {cats.length > 1 && <div className="flex flex-wrap gap-2">{['All', ...cats].map(c => <button key={c} className={'sd-chip' + (cat === c ? ' on' : '')} onClick={() => setCat(c)}>{c}</button>)}</div>}
       {!list.length && <p className="text-sm opacity-70">No books yet. Books added by your church will appear here.</p>}
-      {shown.map(b => <button key={b.id} className={card + ' flex gap-3 w-full text-left items-center'} onClick={() => setSel(b.id)}><span className="text-3xl">📕</span><span><b className="sd-gold">{b.title}</b>{b.author && <span className="block text-xs opacity-70">{b.author}</span>}{prog[b.id] !== undefined && <span className="block text-xs">Continue · Chapter {prog[b.id] + 1}</span>}</span></button>)}</div>
+      {shown.map(b => <button key={b.id} className={card + ' flex gap-3 w-full text-left items-center'} onClick={() => setSel(b.id)}>{b.cover ? <img src={src(b.cover)} alt="" className="w-12 h-16 object-cover rounded-md flex-none" loading="lazy" /> : <span className="text-3xl">📕</span>}<span><b className="sd-gold">{b.title}</b>{b.author && <span className="block text-xs opacity-70">{b.author}</span>}{prog[b.id] !== undefined && <span className="block text-xs">Continue · Chapter {prog[b.id] + 1}</span>}</span></button>)}</div>
   }
   const chs = data?.chapters || []
   if (ch === null) return <div className="space-y-3"><button className="text-sm underline" onClick={() => setSel('')}>← All books</button>
-    <h2 className="font-bold sd-gold text-lg">{book.title}</h2>{book.author && <p className="text-sm opacity-80">{book.author}</p>}<p className="text-xs opacity-60">{book.category || 'General'}{chs.length ? ` · ${chs.length} chapters` : ''}</p>
+    {book.cover && <img src={src(book.cover)} alt="" className="w-32 rounded-xl shadow-lg" />}<h2 className="font-bold sd-gold text-lg">{book.title}</h2>{book.author && <p className="text-sm opacity-80">{book.author}</p>}<p className="text-xs opacity-60">{book.category || 'General'}{chs.length ? ` · ${chs.length} chapters` : ''}</p>
     {book.description && <p className="text-sm">{book.description}</p>}
     {!data ? <Skel lines={6} /> : !chs.length ? <p className="text-sm opacity-70">This book is not ready yet. It appears after the next publish.</p> : <>
       <button className="sd-btn w-full" onClick={() => { const n = Math.min(prog[book.id] ?? 0, chs.length - 1); setCh(n); setProg({ ...prog, [book.id]: n }) }}>{prog[book.id] !== undefined ? `Continue · Chapter ${prog[book.id] + 1}` : '▶ Start reading'}</button>
       <h3 className="font-semibold pt-1">Contents</h3>{chs.map((c, i) => <button key={i} className={'opt' + (prog[book.id] === i ? ' on' : '')} onClick={() => { setCh(i); setProg({ ...prog, [book.id]: i }) }}>{c.title}</button>)}</>}
-    {book.file && /\.pdf$/i.test(book.file) && <a className="sd-chip inline-block" href={B + 'books/' + book.file} target="_blank" rel="noreferrer">⬇ Download the PDF</a>}
+    {(book.pdf || (book.file && /\.pdf$/i.test(book.file))) && <a className="sd-chip inline-block" href={book.pdf ? src(book.pdf) : B + 'books/' + book.file} target="_blank" rel="noreferrer">⬇ Download the PDF</a>}
     {book.license && <p className="text-xs opacity-50">{book.license}</p>}</div>
   const c = chs[Math.min(ch, chs.length - 1)]; const last = ch >= chs.length - 1
   const go = (n: number) => { stopSpeak(); setTalk(false); if (n < 0) return; if (n >= chs.length) { setCh(null); return } setCh(n); setProg({ ...prog, [book.id]: n }); window.scrollTo(0, 0) }
@@ -304,24 +293,6 @@ function Books({ settings }: any) {
     <div style={readerStyle(settings)} className="space-y-3">{c.paras.map((p, i) => <p key={i}>{p}</p>)}</div>
     <div className="flex gap-2 pt-2"><button className="sd-chip" disabled={ch === 0} onClick={() => go(ch - 1)}>◀ Previous</button><button className="sd-btn flex-1" onClick={() => go(ch + 1)}>{last ? 'Finish ✓' : 'Next chapter ▶'}</button></div>
     <p className="text-xs opacity-60 text-center">Swipe left for the next chapter, right to go back.</p></div>
-}
-
-function BooksAdmin() {
-  const [bks, setBks] = useLS<BookMeta[] | null>('draftBooks', null)
-  useEffect(() => { if (!bks) get('books/books.json').then(arr(setBks)).catch(() => setBks([])) }, [])
-  if (!bks) return null
-  const up = (i: number, p: Partial<BookMeta>) => setBks(bks.map((x, k) => k === i ? { ...x, ...p } : x))
-  const slug = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'book'
-  return <section className="space-y-2"><h2 className="font-bold">Books</h2>
-    <datalist id="bookcats">{Array.from(new Set(bks.map(b => b.category).filter(Boolean))).map(c => <option key={c} value={c} />)}</datalist>
-    <p className="text-xs opacity-70">1) Add the book details here. 2) Click Export books.json. 3) On GitHub, upload the PDF into the folder books-src and upload books.json into public/data/books. The site turns the PDF into readable chapters when it publishes. Only add books you have the right to publish.</p>
-    {bks.map((b, i) => <div key={i} className={card + ' text-sm space-y-1'}>
-      <input className="w-full border rounded px-2" placeholder="Title" value={b.title} onChange={e => up(i, { title: e.target.value })} />
-      <div className="flex gap-2"><input className="flex-1 border rounded px-2" placeholder="Author" value={b.author || ''} onChange={e => up(i, { author: e.target.value })} /><input list="bookcats" className="w-32 border rounded px-2" placeholder="Category" value={b.category || ''} onChange={e => up(i, { category: e.target.value })} /></div>
-      <input className="w-full border rounded px-2" placeholder="Exact file name, e.g. pilgrims-progress.pdf" value={b.file || ''} onChange={e => up(i, { file: e.target.value.trim() })} />
-      <textarea className="w-full border rounded px-2" rows={2} placeholder="Short description" value={b.description || ''} onChange={e => up(i, { description: e.target.value })} />
-      <div className="flex gap-2"><input className="flex-1 border rounded px-2" placeholder="Rights, e.g. Public domain" value={b.license || ''} onChange={e => up(i, { license: e.target.value })} /><input className="w-24 border rounded px-2" placeholder="Language" value={b.language || ''} onChange={e => up(i, { language: e.target.value })} /><button onClick={() => confirm('Delete this book entry?') && setBks(bks.filter((_, k) => k !== i))}>🗑</button></div></div>)}
-    <button className={btn} onClick={() => setBks([...bks, { id: '', title: 'New book', file: '' }])}>+ Book</button> <button className={btn} onClick={() => save('books.json', bks.map(b => ({ ...b, id: b.id || slug(b.title) })))}>Export books.json</button></section>
 }
 
 function Saved() {
@@ -351,28 +322,6 @@ function Devotions() {
     {local && <p className="text-xs opacity-60">Admin drafts exist on this device and are not shown to readers until published via GitHub.</p>}</div>
 }
 
-function Admin() {
-  const [d, setD] = useLS<Devotion[] | null>('draftDevotions', null); const [cats, setCats] = useLS<Cat[] | null>('draftCats', null)
-  const [cb, setCb] = useLS<Bible[]>('customBibles', []); const [msg, setMsg] = useState(''); const [msg2, setMsg2] = useState('')
-  useEffect(() => { if (!d) get<Devotion[]>('devotions/devotions.json').then(arr(setD)); if (!cats) get<Cat[]>('devotions/categories.json').then(arr(setCats)) }, [])
-  if (!d || !cats) return <p>Loading…</p>
-  const up = (i: number, p: Partial<Devotion>) => setD(d.map((x, k) => k === i ? { ...x, ...p } : x))
-  const importDev = async (f: File) => { try { const j = JSON.parse(await f.text()); if (!Array.isArray(j) || j.some((x: any) => !x.id || !x.title || typeof x.body !== 'string')) return setMsg2('Invalid file: it must be a list where every devotion has id, title and body'); setD(j.map((x: any) => ({ categories: [], published: false, date: new Date().toISOString().slice(0, 10), ...x }))); setMsg2(`Loaded ${j.length} devotions. Edit them below, then click Export devotions.json.`) } catch { setMsg2('This is not a valid JSON file') } }
-  const importUsfx = async (f: File) => { const r = parseUsfx(await f.text()); if (typeof r === 'string') return setMsg(r)
-    const id = prompt('Short id (letters and numbers, e.g. web)', 'web'); const name = prompt('Translation name', 'World English Bible'); const language = prompt('Language', 'English'); const license = prompt('License', 'Public domain')
-    if (!id || !name || !language) return setMsg('Cancelled')
-    const j: Bible = { meta: { id, name, language, license: license || '' }, books: r.books }; const e = validateBible(j); if (e) return setMsg('Invalid: ' + e)
-    save(id + '.json', j); setMsg(`Converted ${name}: ${j.books.length} books, ${j.books.reduce((a, b) => a + b.chapters.length, 0)} chapters. The file ${id}.json was downloaded - upload it to public/data/bibles on GitHub.`) }
-  const importBible = async (f: File) => { try { const j = JSON.parse(await f.text()); const e = validateBible(j); if (e) return setMsg('Invalid: ' + e); setCb([...cb.filter(b => b.meta.id !== j.meta.id), j]); setMsg(`Imported ${j.meta.name} (${j.meta.language}, ${j.books.length} books). Use Export to place it in public/data/bibles/.`) } catch { setMsg('Not valid JSON') } }
-  return <div className="space-y-4">
-    <p className="text-xs">Local content tool only — not secure authentication. Drafts live in this browser. Export, then upload the files to GitHub (see README).</p>
-    <BooksAdmin />
-    <section className="space-y-2"><h2 className="font-bold">Import Bible JSON</h2>
-      <input type="file" accept=".json" onChange={e => e.target.files?.[0] && importBible(e.target.files[0])} />
-      <label className="block text-sm">Convert a USFX/XML Bible (downloads a ready JSON file) <input type="file" accept=".xml" onChange={e => e.target.files?.[0] && importUsfx(e.target.files[0])} /></label>{msg && <p className="text-sm">{msg}</p>}
-      {cb.map(b => <div key={b.meta.id} className="text-sm">{b.meta.name} · {b.meta.language} · {b.meta.license || 'license not stated'} <button onClick={() => save(b.meta.id + '.json', b)}>Export</button></div>)}</section><PlanAdmin /></div>
-}
-
 const readerStyle = (st: any) => ({ fontSize: st.font, lineHeight: st.spacing, fontFamily: st.serif ? 'Georgia, "Times New Roman", serif' : undefined })
 
 function SettingsPage({ name, setName, settings, setSettings, opts, restore, theme, remind, setRemind, cm, setCm, fbOK }: any) {
@@ -385,7 +334,7 @@ function SettingsPage({ name, setName, settings, setSettings, opts, restore, the
     <div className="sd-card space-y-3"><h3 className="sd-gold font-semibold">Appearance</h3>
       <div className="flex gap-2">{[['dark', '🌙 Dark'], ['light', '☀️ Light'], ['auto', '🌓 Auto']].map(([m, l]) => <button key={m} className={chip(settings.mode === m)} onClick={() => up({ mode: m })}>{l}</button>)}</div>
       <div className="flex gap-3 items-center"><span className="text-sm">Accent</span>{['#d4a017', '#38bdf8', '#fb7185', '#4ade80', '#a78bfa'].map(c => <button key={c} aria-label={c} className="w-7 h-7 rounded-full" style={{ background: c, boxShadow: settings.accent === c ? '0 0 0 3px var(--ink)' : 'none' }} onClick={() => up({ accent: c })} />)}</div>
-      {isXmasSeason() && <label className={row}>🎄 Christmas theme<input type="checkbox" checked={settings.xmas !== false} onChange={e => up({ xmas: e.target.checked })} /></label>}
+      {xmasOn(theme) && <label className={row}>🎄 Christmas theme<input type="checkbox" checked={settings.xmas !== false} onChange={e => up({ xmas: e.target.checked })} /></label>}
       <label className={row}>Animations<input type="checkbox" checked={settings.motion} onChange={e => up({ motion: e.target.checked })} /></label>
       <label className={row}>Sound effects<input type="checkbox" checked={sound} onChange={e => { setSound(e.target.checked); if (e.target.checked) chime(false) }} /></label></div>
     <div className="sd-card space-y-3"><h3 className="sd-gold font-semibold">Voice</h3>
@@ -418,7 +367,7 @@ function SettingsPage({ name, setName, settings, setSettings, opts, restore, the
 }
 
 function Confetti() { return createPortal(<div className="confetti">{Array.from({ length: 30 }, (_, i) => <i key={i} style={{ left: `${(i * 37) % 100}%`, animationDelay: `${(i % 8) * 0.1}s`, background: ['#f5d36a', '#d4a017', '#fb7185', '#38bdf8', '#4ade80'][i % 5] }} />)}</div>, document.body) }
-type GTheme = { name: string; emoji: string; intro: string; books?: string[]; words: [string, string][]; quiz: [string, string, string[]][] }
+export type GTheme = { name: string; emoji: string; intro: string; books?: string[]; words: [string, string][]; quiz: [string, string, string[]][] }
 type GQ = { kind: 'scr' | 'quiz' | 'cloze'; q: string; a: string; opts?: string[]; show?: string }
 const rng = (a: number) => () => { a += 0x6D2B79F5; let t = a; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296 }
 const shuf = <T,>(a: T[], r: () => number) => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [b[i], b[j]] = [b[j], b[i]] } return b }
@@ -737,7 +686,7 @@ export default function App() {
   useEffect(() => { get<any>('daily-verse.json').then(setVerse).catch(() => {}) }, [])
   useEffect(() => { const q = matchMedia('(prefers-color-scheme: dark)'); const f = () => { const m = settings.mode === 'auto' ? (q.matches ? 'dark' : 'light') : settings.mode; document.documentElement.dataset.theme = m; document.querySelector('meta[name=theme-color]')?.setAttribute('content', m === 'dark' ? '#0b0b0f' : '#fbf7ee') }; f(); q.addEventListener('change', f); return () => q.removeEventListener('change', f) }, [settings.mode])
   useEffect(() => { document.documentElement.dataset.motion = settings.motion ? 'on' : 'off' }, [settings.motion])
-  const xmas = isXmasSeason() && settings.xmas !== false
+  const xmas = xmasOn(theme) && settings.xmas !== false
   useEffect(() => { document.documentElement.dataset.xmas = xmas ? 'on' : 'off' }, [xmas])
   useEffect(() => { applyAccent(saved.accent || theme.gold || '#d4a017') }, [saved.accent, theme.gold])
   if (!name) return <Welcome onDone={setName} />
@@ -749,14 +698,14 @@ export default function App() {
     {xmas && <XmasLights />}{xmas && settings.motion && <Snow />}
     {tab === 'plans' && opts.length > 1 && <BiblePicker opts={opts} settings={settings} setSettings={setSettings} block />}
     <div key={tab} className="rise space-y-4">
-    {tab === '' && <div className="space-y-3">{heroSrc && <div className="overflow-hidden rounded-2xl"><img key={heroSrc} src={B + heroSrc} alt="" className="w-full max-h-64 object-cover kenburns rise" onError={e => (e.currentTarget.style.display = 'none')} /></div>}<h2 className="text-lg rise">Hello, {name}</h2>{theme.tagline && <p className="text-sm opacity-70">{theme.tagline}</p>}{xmas && <XmasCard />}<VerseOfDay settings={settings} />{Date.now() - (ls<number>('lastBackup', 0) || ls<number>('firstUse', Date.now())) > 30 * 864e5 && <a href="#/settings" className="sd-card block text-sm rise">💾 It has been a while. Back up your notes and progress in Settings.</a>}<div className="grid grid-cols-2 gap-3">{[['ask', '🔎', 'Ask & search'], ['bible', '📖', 'Read the Bible'], ['plans', '📅', 'My plans'], ['books', '📚', 'Books'], ['games', '🎮', 'Word game'], ['saved', '🔖', 'Saved verses']].map(([r, e, l]) => <a key={r} href={'#/' + r} className="sd-card text-center rise"><div className="text-2xl">{e}</div><div className="text-sm">{l}</div></a>)}</div></div>}
+    {tab === '' && <div className="space-y-3">{heroSrc && <div className="overflow-hidden rounded-2xl"><img key={heroSrc} src={src(heroSrc)} alt="" className="w-full max-h-64 object-cover kenburns rise" onError={e => (e.currentTarget.style.display = 'none')} /></div>}<h2 className="text-lg rise">Hello, {name}</h2>{theme.tagline && <p className="text-sm opacity-70">{theme.tagline}</p>}<Announcements />{xmas && <XmasCard />}<VerseOfDay settings={settings} />{Date.now() - (ls<number>('lastBackup', 0) || ls<number>('firstUse', Date.now())) > 30 * 864e5 && <a href="#/settings" className="sd-card block text-sm rise">💾 It has been a while. Back up your notes and progress in Settings.</a>}<div className="grid grid-cols-2 gap-3">{[['ask', '🔎', 'Ask & search'], ['bible', '📖', 'Read the Bible'], ['plans', '📅', 'My plans'], ['books', '📚', 'Books'], ['games', '🎮', 'Word game'], ['saved', '🔖', 'Saved verses']].map(([r, e, l]) => <a key={r} href={'#/' + r} className="sd-card text-center rise"><div className="text-2xl">{e}</div><div className="text-sm">{l}</div></a>)}</div></div>}
     {tab === 'bible' && <Bible settings={settings} setSettings={setSettings} opts={opts} />}
     {(tab === 'books' || tab === 'devotions') && <Books settings={settings} />}
     {tab === 'plans' && <Plans settings={settings} />}
     {tab === 'saved' && <Saved />}
     {tab === 'games' && <Games settings={settings} opts={opts} onJoin={() => setCmOpen(true)} />}
     {tab === 'ask' && <Ask settings={settings} theme={theme} opts={opts} />}
-    {tab === 'admin' && <Admin />}
+    {tab === 'admin' && <p className="sd-card text-sm">The admin has moved to its own app: <a className="underline sd-gold" href="admin.html">open Salem Daily Admin</a>.</p>}
     {tab === 'settings' && <SettingsPage name={name} setName={setName} settings={settings} setSettings={setSettings} opts={opts} restore={restore} theme={theme} remind={remind} setRemind={setRemind} cm={cm} setCm={setCm} fbOK={fbOK} />}
     </div>
   </div></div>
@@ -770,6 +719,7 @@ function Welcome({ onDone }: { onDone: (n: string) => void }) {
 
 /* ---------- Christmas season (1 Dec – 6 Jan) ---------- */
 const isXmasSeason = (d = new Date()) => d.getMonth() === 11 || (d.getMonth() === 0 && d.getDate() <= 6)
+const xmasOn = (theme: any) => theme?.christmas === 'on' || (theme?.christmas !== 'off' && isXmasSeason())
 const XMAS_VERSES: [string, string][] = [
   ['Don’t be afraid, for behold, I bring you good news of great joy which will be to all the people. For there is born to you today, in David’s city, a Savior, who is Christ the Lord.', 'Luke 2:10–11'],
   ['For a child is born to us. A son is given to us. His name will be called Wonderful, Counselor, Mighty God, Everlasting Father, Prince of Peace.', 'Isaiah 9:6'],
@@ -835,4 +785,15 @@ function XmasLights() {
 
 function Snow() {
   return createPortal(<div className="xm-snow" aria-hidden="true">{Array.from({ length: 22 }, (_, i) => <i key={i} style={{ left: `${(i * 47) % 100}%`, fontSize: `${8 + (i * 7) % 10}px`, animationDuration: `${10 + (i * 13) % 9}s, ${3 + (i % 4)}s`, animationDelay: `${-((i * 1.7) % 12)}s, ${-(i % 3)}s`, opacity: 0.35 + ((i * 3) % 5) / 10 }}>{i % 3 ? '•' : '❄'}</i>)}</div>, document.body)
+}
+
+type Notice = { id: string; emoji?: string; title: string; text?: string; link?: string; image?: string; until?: string }
+function Announcements() {
+  const [list, setList] = useState<Notice[]>([]); const [hid, setHid] = useLS<string[]>('hiddenNotices', [])
+  useEffect(() => { get<Notice[]>('announcements.json').then(arr(setList)).catch(() => {}) }, [])
+  const today = todayStr(); const shown = list.filter(n => n && n.title && !hid.includes(n.id) && (!n.until || n.until >= today))
+  return <>{shown.map(n => <div key={n.id} className="sd-card rise relative space-y-2"><button className="absolute top-2 right-3 opacity-60" aria-label="Hide" onClick={() => setHid([...hid, n.id])}>✕</button>
+    {n.image && <img src={src(n.image)} alt="" className="w-full rounded-xl max-h-56 object-cover" />}
+    <b className="sd-gold block pr-6">{n.emoji ? n.emoji + ' ' : '📢 '}{n.title}</b>{n.text && <p className="text-sm whitespace-pre-wrap">{n.text}</p>}
+    {n.link && <a className="sd-chip inline-block" href={n.link} target="_blank" rel="noreferrer">Open ›</a>}</div>)}</>
 }
