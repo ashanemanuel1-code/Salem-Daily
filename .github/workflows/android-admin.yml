@@ -1,0 +1,43 @@
+name: Build Salem Admin APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['android-admin/**', '.github/workflows/android-admin.yml']
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - name: Create Android project
+        working-directory: android-admin
+        run: |
+          npm install
+          npx cap add android
+      - name: App icon
+        working-directory: android-admin
+        run: |
+          pip install pillow
+          python make_icons.py
+      - name: Build APK
+        working-directory: android-admin
+        run: |
+          npx cap sync android
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+      - name: Rename APK
+        run: cp android-admin/android/app/build/outputs/apk/debug/app-debug.apk SalemAdmin.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: SalemAdmin-apk, path: SalemAdmin.apk }
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: admin-apk-${{ github.run_number }}
+          name: Salem Admin APK ${{ github.run_number }}
+          files: SalemAdmin.apk
